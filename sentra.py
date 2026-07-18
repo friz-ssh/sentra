@@ -2,8 +2,12 @@ import psutil
 import os
 import glob
 import time
+import platform
+import datetime
 from rich.live import Live
 from rich.table import Table
+from rich.panel import Panel
+from rich.text import Text
 
 def get_cpu_temp():
     try:
@@ -23,52 +27,66 @@ def get_cpu_temp():
     except Exception:
         return 0.0
 
-def dashboard():
-    table = Table(title="[bold cyan]SENTRA[/bold cyan]", expand=False)
+def generate_dashboard():
+    ascii_logo = r"""
+ ______     ______     __   __     ______   ______     ______
+/\  ___\   /\  ___\   /\ "-.\ \   /\__  _\ /\  == \   /\  __ \
+\ \___  \  \ \  __\   \ \ \-.  \  \/_/\ \/ \ \  __<   \ \  __ \
+ \/\_____\  \ \_____\  \ \_\\"\_\    \ \_\  \ \_\ \_\  \ \_\ \_\
+  \/_____/   \/_____/   \/_/ \/_/     \/_/   \/_/ /_/   \/_/\/_/
 
-    table.add_column("Metric", style="bold white", width=15)
-    table.add_column("Value", style="bold blue", justify="right", width=20)
-    table.add_column("Status", justify="center", width=15)
+    """
+    logo_text = Text(ascii_logo, style="bold bright_white")
+
+    stats = Table(box=None, show_header=False, pad_edge=False)
+    stats.add_column("Key", style="bold white", width=15)
+    stats.add_column("Value", style="bold white")
+
+    user = os.getenv('USER', 'user')
+    host = platform.node()
+    stats.add_row(f"[bold cyan]{user}@{host}[/]", "")
+    stats.add_row("---------------", "---------------")
+
+    stats.add_row("OS", f"{platform.system()} {platform.release()}")
+
+    boot_time = datetime.datetime.fromtimestamp(psutil.boot_time())
+    uptime = datetime.datetime.now() - boot_time
+    uptime_str = str(uptime).split('.')[0]
+    stats.add_row("Uptime", uptime_str)
+
+    cores = psutil.cpu_count(logical=False)
+    threads = psutil.cpu_count(logical=True)
+    stats.add_row("CPU Info", f"{cores} Cores / {threads} Threads")
+    stats.add_row("", "")
 
     cpu = psutil.cpu_percent()
-    if cpu < 50:
-        cpu_status = "[green]Normal[/]"
-    elif cpu < 80:
-        cpu_status = "[yellow]Heavy[/]"
-    else:
-        cpu_status = "[bold red]Max Load[/]"
-
-    table.add_row("CPU Usage", f"{cpu}%", cpu_status)
+    cpu_color = "green" if cpu < 50 else ("yellow" if cpu < 80 else "red")
+    stats.add_row("CPU Load", f"[{cpu_color}]{cpu}%[/{cpu_color}]")
 
     ram = psutil.virtual_memory()
     ram_used = ram.used / (1024**3)
     ram_tot = ram.total / (1024**3)
-    if ram.percent < 70:
-        ram_status = "[green]Normal[/]"
-    elif ram.percent < 90:
-        ram_status = "[yellow]Warning[/]"
-    else:
-        ram_status = "[bold red]Critical[/]"
-
-    table.add_row("RAM Usage", f"{ram_used:.1f} / {ram_tot:.1f} GB", ram_status)
+    ram_color = "green" if ram.percent < 70 else ("yellow" if ram.percent < 90 else "red")
+    stats.add_row("Memory", f"[{ram_color}]{ram_used:.1f} GB / {ram_tot:.1f} GB[/{ram_color}]")
 
     temp = get_cpu_temp()
-    if temp < 60:
-        temp_status = "[green]Cool[/]"
-    elif temp < 80:
-        temp_status = "[yellow]Warm[/]"
-    else:
-        temp_status = "[bold red]OVERHEAT[/]"
+    temp_color = "green" if temp < 60 else ("yellow" if temp < 80 else "red")
+    stats.add_row("Temperature", f"[{temp_color}]{temp}°C[/{temp_color}]")
 
-    table.add_row("Temperature", f"{temp}°C", temp_status)
 
-    return table
+    layout = Table.grid(padding=1)
+    layout.add_column("Content", justify="left")
+    layout.add_row(logo_text)
+    layout.add_row(stats)
+
+
+    return Panel(layout, title="[bold white] Sentra System Monitor [/bold white]", expand=False, border_style="cyan")
 
 if __name__ == "__main__":
     try:
-        with Live(dashboard(), refresh_per_second=1) as live:
+        with Live(generate_dashboard(), refresh_per_second=1) as live:
             while True:
                 time.sleep(1)
-                live.update(dashboard())
+                live.update(generate_dashboard())
     except KeyboardInterrupt:
         print("\nSentra has stopped running.")
